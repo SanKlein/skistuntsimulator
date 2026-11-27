@@ -989,9 +989,12 @@
       run.score += gained;
       run.flips += flips;                        // flips this run — accumulates across airs (kicker + quarter-pipe)
       setFlipTotal();
-      playFlipSound();                           // hype horn on every landed flip
-      if (run.flips >= 3 && !run.didTrick) { run.didTrick = true; shootBasketball(s); }   // 3 flips: basketball
-      if (run.flips >= 5 && !run.onFire) { run.onFire = true; igniteFire(); }             // 5 flips: ON FIRE
+      // One callout per landing: a milestone's own line ("Kobe!", "You're on fire!") replaces
+      // the usual flip cheer, and if both land at once, "on fire" wins.
+      const kobe = run.flips >= 3 && !run.didTrick, fire = run.flips >= 5 && !run.onFire;
+      if (!kobe && !fire) playFlipSound();       // hype cheer on every other landed flip
+      if (kobe) { run.didTrick = true; shootBasketball(s, fire); }                          // 3 flips: basketball
+      if (fire) { run.onFire = true; igniteFire(); }                                       // 5 flips: ON FIRE
       s.pendingLandMsg = { flips, gained };
       document.getElementById("score").textContent = run.score;
       for (let i = 0; i < 18; i++) spawnSpray(s, sa, 700);
@@ -1228,13 +1231,13 @@
   // Flip-milestone reward: hit 3 flips in a run and the skier pulls a basketball and drains it.
   let props = [];
   const SHOOT_DUR = 1.6;   // seconds the shooting-motion + follow-through holds
-  function shootBasketball(s) {
+  function shootBasketball(s, quiet) {           // quiet: another milestone's callout plays instead
     s.shootT = SHOOT_DUR;                                          // arms do the shot + follow-through
     const vx = 150 + Math.random() * 70;
     launchBall(s, vx);
     if (trail.length) trail[trail.length - 1].ball = vx;          // so the replay throws the same shot
     showHint("🏀 SWISH! " + run.flips + " flips — nothin' but net");
-    voice("kobe", "Kobe!", 1.3, 1.0);                                      // the shot callout
+    if (!quiet) voice("kobe", "Kobe!", 1.3, 1.0);                          // the shot callout
   }
   function launchBall(s, vx) {
     props.push({ x: s.x + 8, y: s.y - 40, vx, vy: -430, ang: 0, spin: 9, r: 8, life: 2.4, delay: 0.14 });
