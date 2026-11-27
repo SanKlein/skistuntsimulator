@@ -366,7 +366,7 @@
 (function () {
   // ------------------------------------------------------------------ setup
   const canvas = document.getElementById("c");
-  const ctx = canvas.getContext("2d");
+  let ctx = canvas.getContext("2d");          // `let`: course thumbnails briefly point the draw functions at their own canvas
   let W = 0, H = 0, DPR = 1;
 
   function resize() {
@@ -952,7 +952,7 @@
 
     // wall collision (feet approx at s.y) — only on courses that have a wall
     const wl = course.wall;
-    if (wl && s.x > wl.x - wl.halfW - 8 && s.x < wl.x + wl.halfW + 8 && s.y > wl.topY - 6) {
+    if (wl && s.y > obstacleTopAt(wl, s.x) - 6) {
       return crash("SPLAT!", "You clipped the wall");
     }
 
@@ -2106,6 +2106,42 @@
     ctx.restore();
   }
 
+  // Height of the obstacle's drawn outline at x (Infinity where there's nothing), so the
+  // hitbox follows the shape you see: a mountain's slopes, a roof's eaves, a flame's taper.
+  // Keep in step with the draw functions below.
+  function obstacleTopAt(wl, x) {
+    const dx = Math.abs(x - wl.x), hw = wl.halfW, top = wl.topY, t = wl.type;
+    const lerp = (pts, u) => {                 // piecewise-linear profile over (dx/hw, depth) pairs
+      for (let i = 1; i < pts.length; i++) {
+        if (u <= pts[i][0]) { const a = pts[i - 1], b = pts[i]; return a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]); }
+      }
+      return Infinity;
+    };
+    if (t === "mountain") {
+      if (dx > hw) return Infinity;
+      const foot = Math.min(wl.baseY, top + hw * 1.3);
+      let y = top + dx * (foot - top) / hw;    // main face
+      const sx = x - (wl.x - hw);              // back shoulder pokes out on the left
+      if (sx >= 0 && sx <= hw * 0.76) y = Math.min(y, foot + sx / (hw * 0.76) * (top + 34 - foot));
+      return y;
+    }
+    if (t === "fire") {
+      const H = Math.min(wl.baseY, top + hw * 1.6) - 24 - top;
+      return top + H * lerp([[0, 0], [0.3, 0.12], [0.75, 0.35], [1.0, 0.55], [1.12, 1]], dx / hw);
+    }
+    if (t === "temple") {
+      const bodyTop = top + 24, th = (wl.baseY - 34 - bodyTop) / 3, tw = hw * 0.86, eave = tw * 1.24;
+      if (dx > eave) return Infinity;
+      return Math.max(top, bodyTop - th * 0.06 + dx / eave * th * 0.26);
+    }
+    if (t === "truck") {
+      const by = top + 4, bh = hw * 0.82, rx = x - wl.x;
+      if (rx < -hw * 0.85 || rx > hw * 0.85) return Infinity;
+      return rx < hw * 0.17 ? by : by + bh * 0.26;   // trailer box, then the lower cab
+    }
+    return dx <= hw + 8 ? top : Infinity;      // brick wall / snow wall: flat top
+  }
+
   function drawWall() {
     const wl = course.wall;
     if (!wl) return;                        // crash course has no obstacle
@@ -2928,12 +2964,28 @@
     let d = "M0 40 L" + sx(pts[0].x) + " " + sy(pts[0].y);
     pts.forEach((p) => { d += " L" + sx(p.x) + " " + sy(p.y); });
     d += " L120 " + sy(pts[pts.length - 1].y) + " L120 40Z";
+    // The obstacle is drawn with the game's own art (snow wall, brick wall, temple, mountain,
+    // fire, truck) onto a small canvas, then laid in behind the terrain. The terrain is
+    // squashed to fit, which would crush the obstacle into a blob, so it gets its own
+    // true-proportioned scale instead, its top pinned where the real top is. The 1.4 undoes
+    // the card stretching the 120x40 thumbnail wider than it is tall.
     let wall = "";
     if (c.wall) {
-      const wx = +sx(c.wall.x), hw = Math.max(1.6, c.wall.halfW / (x1 - x0) * 120);
-      wall = c.wall.type === "spike"
-        ? '<path d="M' + (wx - hw) + " 40 L" + wx + " " + sy(c.wall.topY) + " L" + (wx + hw) + ' 40Z" fill="#fff" stroke="#9fb6cc" stroke-width=".6"/>'
-        : '<rect x="' + (wx - hw) + '" y="' + sy(c.wall.topY) + '" width="' + 2 * hw + '" height="40" fill="#b0573f"/>';
+      const K = 4, cv = document.createElement("canvas");
+      cv.width = 120 * K; cv.height = 40 * K;
+      const u = c.id === "jump" ? 0.05 : 0.09, uy = u * 1.4;
+      const wx = +sx(c.wall.x), wy = +sy(c.wall.topY);
+      const mainCtx = ctx, mainCourse = course;
+      try {
+        ctx = cv.getContext("2d"); course = c;
+        ctx.setTransform(K * u, 0, 0, K * uy, K * (wx - c.wall.x * u), K * (wy - c.wall.topY * uy));
+        drawWall();
+        wall = '<image href="' + cv.toDataURL() + '" width="120" height="40" preserveAspectRatio="none"/>';
+      } catch (e) {
+        wall = "";
+      } finally {
+        ctx = mainCtx; course = mainCourse;
+      }
     }
     return '<svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><rect width="120" height="40" fill="#a9dcff"/>' +
       '<path d="M0 26 L18 15 L32 22 L52 9 L74 22 L94 13 L120 20 V40 H0Z" fill="#c4d8ec"/>' + wall +
