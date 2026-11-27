@@ -488,30 +488,33 @@
   // onto a long descending landing hill; then you ride up a tall vertical
   // quarter-pipe that shoots you straight up (you can't clear it) to end the run.
   function buildMegaJumpCourse() {
-    const startX = 120, startY = 120;
-    const pts = [];
-    pts.push({ x: 0, y: startY - 40 });
-    pts.push({ x: startX, y: startY });
-    // GRADUAL roll-in: gentle at the very top, steepening through the middle, then
-    // easing back to flat at the base of the kicker — a smooth drop-in, no abrupt start.
-    hermiteRamp(pts, startX, startY, 820, 830, 0.12, 0.0, 30);
+    // GRADUAL roll-in: ONE curve from a flat deck at the very top, steepening through the
+    // middle, then easing back to flat at the base of the kicker. No separate lead-in piece,
+    // so the slope only ever gets steeper on the way in (no bump at the top).
+    const topY = 80, startX = 60;
+    const pts = [{ x: 0, y: topY }];
+    hermiteRamp(pts, 0, topY, 820, 830, 0.0, 0.0, 40);
+    const s = pts.findIndex((p) => p.x >= startX), a = pts[s - 1], b = pts[s];
+    const startY = a.y + (b.y - a.y) * (startX - a.x) / (b.x - a.x);   // the rider sits just over the top edge
     // the kicker rises straight out of the valley to the lip — a touch steeper so
     // your momentum alone carries you over the gap now that there's no launch boost
     const lipX = 1220, lipY = 650;
     hermiteRamp(pts, 820, 830, lipX, lipY, 0.0, -0.78, 22);
-    // the GAP you clear, with your chosen obstacle sitting in it
+    // the GAP you clear, with your chosen obstacle sitting in it. A MEGA gap: a crouch-and-pop
+    // at the lip is what carries you across, and the landing knoll sits well below the lip so
+    // the long, falling arc comes down on the landing hill.
     const ob = OBSTACLES[obstacleId] || OBSTACLES.wall;
-    const gap = Math.max(390, ob.halfW * 2 + 70), pitY = lipY + 780;
+    const gap = Math.max(1000, ob.halfW * 2 + 300), pitY = lipY + 1400;
     pts.push({ x: lipX + 12, y: pitY });
     const landX = lipX + gap;
     pts.push({ x: landX - 12, y: pitY });
-    const landY = lipY + 130;
+    const landY = lipY + 380;
     pts.push({ x: landX, y: landY });
     // The landing ramp eases straight into the base of the quarter-pipe — a shallow,
     // slope-0 join, no deep dip in front of the ramp.
     // LONGER landing that drops more, so you build up more speed on the way down
-    hermiteRamp(pts, landX, landY, landX + 1600, landY + 520, 0.7, 0.0, 44);
-    const flatY = landY + 520, qpBase = landX + 1600;
+    hermiteRamp(pts, landX, landY, landX + 1800, landY + 520, 0.7, 0.0, 48);
+    const flatY = landY + 520, qpBase = landX + 1800;
     // QUARTER-PIPE finale: a smooth constant-radius arc up to a near-vertical lip, then
     // a flat deck and a sloped back. SHORTER now — with speed you reach the top and fly
     // off the (near-)vertical lip under your own momentum (straight up, more speed = more
@@ -528,7 +531,7 @@
     pts.push({ x: copX + 200, y: flatY - 30 });           // back of the ramp slopes down
     pts.push({ x: copX + 520, y: flatY - 30 });           // flat runout tail
     const endX = copX + 520, windStart = null, finishLine = null;
-    const wall = { x: lipX + gap * 0.5, halfW: ob.halfW, topY: lipY - ob.rise, baseY: pitY, type: obstacleId };
+    const wall = { x: lipX + gap * 0.45, halfW: ob.halfW, topY: lipY - ob.rise, baseY: pitY, type: obstacleId };
     course = {
       id: "jump", pts, wall, startX, startY, maxSpeed: 1000, qp: { baseX: qpBase, wentX: qpBase + 60, wentY: flatY - 110, topX: copX },
       lipX, lipY, landX, landY, pitY, endX, windStart, finishLine,
@@ -761,11 +764,13 @@
   // The thing you jump over on the gap courses (The Wall + The Mega Jump). `rise`
   // is how far its top pokes above the takeoff lip; `halfW` its half-width.
   const OBSTACLES = {
-    wall:     { label: "Wall",     halfW: 30,  rise: 26 },
-    temple:   { label: "Temple",   halfW: 46,  rise: 40 },
-    mountain: { label: "Mountain", halfW: 128, rise: 74 },
-    fire:     { label: "Fire",     halfW: 54,  rise: 30 },
-    truck:    { label: "Truck",    halfW: 85,  rise: 14 },
+    // Sized for the Big Jump's mega gap: each is cleared by a crouch-and-pop at the lip
+    // (sim-checked), and the mountain is the hardest.
+    wall:     { label: "Wall",     halfW: 60,  rise: 220 },
+    temple:   { label: "Temple",   halfW: 110, rise: 240 },
+    mountain: { label: "Mountain", halfW: 250, rise: 180 },
+    fire:     { label: "Fire",     halfW: 140, rise: 200 },
+    truck:    { label: "Truck",    halfW: 200, rise: 150 },
   };
   let obstacleId = localStorage.getItem("skistunt_obstacle") || "wall";
   if (!OBSTACLES[obstacleId]) obstacleId = "wall";
@@ -2203,6 +2208,12 @@
 
   // A rocky mountain peak with a snow cap.
   function drawMountain(cx, top, base, hw) {
+    // The peak reaches its full width (the hitbox) a short way down, then sheer rock
+    // walls drop into the gap, so a wide mountain reads as wide instead of a needle.
+    const foot = Math.min(base, top + hw * 1.3);
+    ctx.fillStyle = "#818d9b"; ctx.fillRect(cx - hw, foot - 1, hw * 2, base - foot + 1);
+    ctx.fillStyle = "#6b7684"; ctx.fillRect(cx + hw * 0.34, foot - 1, hw * 0.66, base - foot + 1);
+    base = foot;
     ctx.fillStyle = "#6b7684";                            // back shoulder
     ctx.beginPath(); ctx.moveTo(cx - hw, base); ctx.lineTo(cx - hw * 0.24, top + 34); ctx.lineTo(cx + hw * 0.75, base); ctx.closePath(); ctx.fill();
     ctx.fillStyle = "#818d9b";                            // main face
@@ -2223,6 +2234,12 @@
 
   // A roaring bonfire — flickers each frame.
   function drawFire(cx, top, base, hw) {
+    // A wide bonfire burning on a stone pillar that rises out of the gap, so the flames
+    // stay as wide as the hitbox instead of stretching into a thin spike.
+    const pyre = Math.min(base, top + hw * 1.6);
+    ctx.fillStyle = "#4b5059"; ctx.fillRect(cx - hw * 0.9, pyre - 2, hw * 1.8, base - pyre + 2);
+    ctx.fillStyle = "#3b3f46"; ctx.fillRect(cx + hw * 0.4, pyre - 2, hw * 0.5, base - pyre + 2);
+    base = pyre;
     ctx.fillStyle = "#2e2119";                            // charred logs
     ctx.fillRect(cx - hw * 0.85, base - 26, hw * 1.7, 26);
     ctx.strokeStyle = "#5a3f2c"; ctx.lineWidth = 4;
