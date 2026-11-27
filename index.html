@@ -1092,7 +1092,7 @@
 
   // ---- sound ---------------------------------------------------------------
   // A landed flip shouts a hype callout ("Nice!/Sick!/Yay!"); a bail says "Ow!". The callouts are
-  // short robot-voice clips in sounds/*.mp3 (generated with eSpeak NG) played through Web Audio,
+  // short voice clips in sounds/*.mp3 (macOS Samantha voice, pitched per line) played through Web Audio,
   // so they fire instantly and can be mixed into recorded videos. Browser speech synthesis is
   // the fallback until the clips load. All gated by the on-screen sound toggle.
   let audioCtx = null, flipClip = null, flipClipOk = false;
